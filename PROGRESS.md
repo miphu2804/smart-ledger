@@ -1,3 +1,21 @@
+### 2026-11-28 — Send stable chat keys and cancel payments through Core
+
+| Area | Change |
+|---|---|
+| Mobile | • When `GET /agent/quota` reports `enforcementEnabled`, both chat routes send one `Idempotency-Key` per question; a retry of the same question in the same conversation reuses it, and a `400 ai_turn_key_invalid` retries once with a key<br>• `202` pending retries the same key every 2 seconds for up to 45 seconds; `429` shows `nextAvailableAt`, and the new turn codes have their own messages<br>• The assistant shows remaining, in-progress and the next reset from Core under the composer<br>• "Huỷ yêu cầu" calls `POST /billing/payment-requests/{id}/cancel`, locks while sending, clears tracking only after `CANCELLED`/`EXPIRED`, and refreshes on `409 billing_request_already_paid`; a `CANCELLED` request shows its own state and stops polling |
+| Docs | • The FE handoff gap list and the PRD mobile note record what the app now does |
+
+Check: `npm run typecheck`, `npm test` (233 tests) and Playwright `plans`, `plan-promo`, `smoke` and `onboarding` (10 tests) pass on the mock Core; a web screenshot shows the quota line. Not verified: a real Core with quota enforcement or V22 cancellation (#616), and native devices. Commit: the one that adds this entry.
+
+### 2026-11-28 — Cancel owned payment requests durably in Core
+
+| Area | Change |
+|---|---|
+| Core | • Add retry-safe OWNER payment cancellation, CANCELLED/cancelledAt and paid-request conflict handling on approved V22<br>• Serialize cancellation with webhook acceptance; retain later transfers for reconciliation without automatic grants |
+| Docs | • Update BR-027, FR-041/AC-151, the API contract, schema and FE handoff; document V21-compatible deployment, V22-before-cancellation rollout and retained-schema rollback |
+
+Check: Core Maven verify passed 1,610 tests with no failures, errors or skips on disposable PostgreSQL 17 with pgvector. V21 billing compatibility through receipt/grant before V22, V21-to-V22 preservation, cancellation retry/authorization, both webhook races, no-grant review and failed-write rollback are covered. The strengthened 11-test schema suite passed again, including rollback after the first ALTER succeeds. All 21 required PostgreSQL suites, 13 report-gate self-tests, OKF and diff checks passed. No shared migration, configuration change or deployment was performed. Commit: the one that adds this entry.
+
 ### 2026-11-27 — Keep the Vercel token out of process arguments
 
 | Area | Change |
@@ -178,21 +196,3 @@ Check: AI Ruff lint and format passed; pytest passed 631 tests with 13 live-mode
 | Docs | • ADR-0002 and the AI runtime reference record both behaviours and the shutdown trade-off |
 
 Check: AI Ruff lint and format passed; pytest passed 630 tests with 14 skipped, with the memory and conversation PostgreSQL suites on a disposable local database. The three new tests failed before the change. The memory recall evaluation is unchanged (recall 0.75 before and after on the ONNX embedder, below its embeddinggemma bounds before the change too). A local `agent_chat` run, each of the 23 questions once on `gpt-6-luna`, scored `correct` 1.00 and `recalled_expected` 1.00; its gate failed only on `answer_faithfulness` 3.00 against 4.00, as the 2026-11-04 run of the same suite did at 2.96. Commit: the commit that adds this entry.
-
-### 2026-11-09 — Keep SePay fulfillment scans fair under retries
-
-| Area | Change |
-|---|---|
-| Billing | • Capture a fixed upper request ID for each scan so both older retries and later eligible payments get a turn even when new requests keep arriving<br>• Test a valid payment after 120 failing requests and verify the scan boundary in PostgreSQL |
-| Integration | • Include both review fixes and integrate staging `2ba4f80`, preserving both sets of progress entries |
-
-Check: Core Maven verify passed 1,595 tests with no failures, errors, or skips. All 21 required PostgreSQL suites and 13 report gate self-tests passed. AI Ruff lint and format passed, and Linux pytest passed 627 tests with 14 optional skips. OKF and diff checks passed. The AI container image built, while the Core image build was stopped when the Windows system drive fell below 300 MB free. Commit: `b685202`.
-
-### 2026-11-09 — Prepare SePay, subscription and AI quota for staging review
-
-| Area | Change |
-|---|---|
-| Billing/AI | • Consolidate the seven approved phases on feat/sepay-payment-design and fast-forward the latest staging revision 9613e47 without conflicts<br>• Retain default-off collection, webhook, grant, receipt, quota admission and recovery gates; no shared migration or deployment |
-| Docs | • Correct the AI protocol guide to describe the implemented Core turn/fence integration<br>• Prepare the staging PR with migration/rollback boundaries, FE handoff and explicit remaining provider/FE acceptance |
-
-Check: retained reports confirm Core verify 1,591 tests and explicit Core–AI integration 9 tests, all without failures/errors/skips; Linux AI has 625 passed and 14 optional skips. Runtime sources did not change after those checks; the three fetched staging commits affect only Mobile and the eval workflow. Fresh Ruff lint/format, 21-suite PostgreSQL report gate, 13 gate self-tests, 123 added-document links, traceability, OKF (52 concepts, Linux read-only checker), proposed-file credential-pattern and diff checks passed. Exact Compose image builds were attempted twice but blocked by auth.docker.io connection resets before compilation; CI image-build verification remains required. Dopbase CLI is unavailable, so private credential-map regeneration was attempted but not completed. No live provider, transfer, FE acceptance, shared DB/configuration or deployment was exercised. Commit: included in this change.
